@@ -1,5 +1,5 @@
-// jimbo_jokers / tools/build_atlas.js  (v5 —— 29 张，按原版小丑牌画风)
-// 29 张 71x95 卡面，10 列 × 3 行 = 710x285
+// jimbo_jokers / tools/build_atlas.js  (v6 —— 31 张，按原版小丑牌画风)
+// 31 张 71x95 卡面，10 列 × 4 行 = 710x380
 // 特征：两种构图（花纹/米白底 + 主体居中，或整幅小场景）、竖排 JOKER 戳、深蓝灰 1px 描边、平涂 + 明暗两级、像素手绘边缘
 // 用法：node build_atlas.js
 
@@ -7,7 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 
-const TW = 71, TH = 95, COLS = 10, ROWS = 3;
+const TW = 71, TH = 95, COLS = 10, ROWS = 4;
 const AW = TW * COLS, AH = TH * ROWS;
 const atlas = new Uint8Array(AW * AH * 4);
 
@@ -1990,6 +1990,130 @@ ART.push((t) => {
   t.flush();
 });
 
+// 29 沙漏（罕见）—— 木框玻璃沙漏：上室余沙 + 落沙线 + 下室沙堆，浅紫点纹底
+ART.push((t) => {
+  baseCard(t);
+  const bg = hex('#e6e2f2'), pat = hex('#d3cde8');
+  bgPattern(t, dotsPat(bg, pat, 9, 1.7), bg);
+  stamp(t, SLATE);
+
+  const glass = hex('#9fd0e6'), glassHi = hex('#e6f4fb');
+  const sand = hex('#f2c14e'), sandL = hex('#ffe08a'), sandD = hex('#d99a33');
+  const wood = hex('#b0722f'), woodHi = hex('#dfa355'), woodDk = hex('#7d4a1f');
+
+  // ---- 玻璃外壳 + 内腔 ----
+  const outerPts = [[20.6, 22], [50.4, 22], [50.4, 24.5], [37.9, 46.2], [37.9, 48.8], [50.4, 70.5], [50.4, 72.5], [20.6, 72.5], [20.6, 70.5], [33.1, 48.8], [33.1, 46.2], [20.6, 24.5]];
+  const innerPts = [[22.3, 23.8], [48.7, 23.8], [48.7, 25.4], [36.6, 46.3], [36.6, 48.7], [48.7, 69.6], [48.7, 71.0], [22.3, 71.0], [22.3, 69.6], [34.4, 48.7], [34.4, 46.3], [22.3, 25.4]];
+  const cav = P.poly(innerPts);
+  t.paint(P.poly(outerPts), glass);
+  t.paint(cav, glassHi);
+  // 玻璃壁暗面（右侧内壁）
+  t.paint(P.and(P.poly(outerPts), P.not(cav), P.rect(35, 0, 70, 89)), hex('#7db4cd'));
+
+  // 上室余沙（漏斗形）
+  t.paint(P.poly([[26.41, 32.5], [44.59, 32.5], [36.6, 46.3], [34.4, 46.3]]), sand);
+  t.paint(P.ell(35.5, 32.5, 9.1, 1.5), sandL);
+  t.paint(P.and(P.poly([[27.6, 39.5], [43.4, 39.5], [36.6, 46.3], [34.4, 46.3]])), sandD);
+  // 下室沙堆
+  t.paint(P.and(cav, P.rect(0, 61, 70, 89)), sand);
+  t.paint(P.ell(35.5, 61.4, 8.2, 2.4), sand);
+  t.paint(P.ell(34.2, 60.2, 4.6, 0.9), sandL);
+  t.paint(P.and(cav, P.rect(0, 68.4, 70, 89)), sandD);
+  // 落沙线
+  t.paint(P.seg(35.5, 37.0, 35.5, 61.2, 1.0), sandL);
+  t.paint(P.circle(35.5, 47.5, 0.9), hex('#fff2b8'));
+  // 玻璃高光
+  t.paint(P.seg(25.4, 28.5, 32.0, 42.0, 1.0), hex('#ffffff'));
+  t.paint(P.seg(31.6, 54.0, 26.4, 64.4, 0.9), hex('#ffffff'));
+
+  // ---- 两侧立柱 ----
+  t.rr(16, 20, 19, 73, 1.0, wood);
+  t.rr(51, 20, 54, 73, 1.0, wood);
+  t.paint(P.seg(17.6, 23, 17.6, 70.5, 0.9), woodHi);
+  t.paint(P.seg(52.6, 23, 52.6, 70.5, 0.9), woodHi);
+  t.paint(P.seg(18.9, 23, 18.9, 70.5, 0.8), woodDk);
+  t.paint(P.seg(53.1, 23, 53.1, 70.5, 0.8), woodDk);
+
+  // ---- 上下木盖 ----
+  t.rr(14, 14, 56, 21, 2.2, wood);
+  t.rr(16, 15, 54, 16, 0.9, woodHi);
+  t.rr(16, 19, 54, 20, 0.9, woodDk);
+  t.paint(P.seg(17.5, 18.0, 53.5, 18.0, 0.9), hex('#f0c060'));
+  t.rr(14, 72, 56, 79, 2.2, wood);
+  t.rr(16, 73, 54, 74, 0.9, woodHi);
+  t.rr(16, 77, 54, 78, 0.9, woodDk);
+  t.paint(P.seg(17.5, 75.5, 53.5, 75.5, 0.9), hex('#f0c060'));
+
+  t.spark(59.0, 24.0, 2, hex('#ffffff'));
+  t.spark(14.0, 60.0, 2, hex('#ffffff'));
+  t.spark(57.5, 36.0, 1.4, hex('#ffe58a'));
+  t.flush();
+});
+
+// 30 二律背反（罕见）—— 两张朝向相反的牌（冷青 / 暖米红）+ 横贯中间的金色 ∞ 双纽线，淡紫菱格底
+ART.push((t) => {
+  baseCard(t);
+  const bg = hex('#ebe5f7'), fg = hex('#ddd3ef');
+  bgPattern(t, argyle(bg, fg, 11, 4.4), bg);
+  stamp(t, SLATE);
+
+  const ink = hex('#2f3d47');
+  const toWorld = (cx, cy, deg, u, v) => {
+    const a = deg * Math.PI / 180;
+    return [cx + u * Math.cos(a) - v * Math.sin(a), cy + u * Math.sin(a) + v * Math.cos(a)];
+  };
+  const cardPts = (cx, cy, hw, hh, deg, cut) => {
+    const c = cut === undefined ? 2.0 : cut;
+    const loc = [[-hw + c, -hh], [hw - c, -hh], [hw, -hh + c], [hw, hh - c], [hw - c, hh], [-hw + c, hh], [-hw, hh - c], [-hw, -hh + c]];
+    return loc.map(([u, v]) => toWorld(cx, cy, deg, u, v));
+  };
+  const diamond = (cx, cy, deg, u, v, rx, ry) => P.poly(
+    [[0, -ry], [rx, 0], [0, ry], [-rx, 0]].map(([du, dv]) => toWorld(cx, cy, deg, u + du, v + dv))
+  );
+
+  // ---- 后牌（左侧，逆时针歪，冷青） ----
+  const bC = { x: 30.0, y: 39.5, hw: 10.75, hh: 20.5, deg: -13 };
+  const bBase = hex('#cdeaf0'), bFrame = hex('#2f8f88'), bPip = hex('#1f6f87');
+  t.paint(P.poly(cardPts(bC.x, bC.y, bC.hw + 1.0, bC.hh + 1.0, bC.deg, 2.8)), ink);
+  t.paint(P.poly(cardPts(bC.x, bC.y, bC.hw, bC.hh, bC.deg, 2.2)), bBase);
+  t.paint(P.poly(cardPts(bC.x, bC.y, bC.hw - 2.0, bC.hh - 2.0, bC.deg, 1.7)), bFrame);
+  t.paint(P.poly(cardPts(bC.x, bC.y, bC.hw - 3.6, bC.hh - 3.6, bC.deg, 1.1)), bBase);
+  t.paint(diamond(bC.x, bC.y, bC.deg, 0, -14.6, 3.6, 5.0), bPip);
+  t.paint(diamond(bC.x, bC.y, bC.deg, 0, 14.6, 3.6, 5.0), bPip);
+  t.paint(diamond(bC.x, bC.y, bC.deg, -5.6, -14.6, 1.1, 1.6), bPip);
+  t.paint(diamond(bC.x, bC.y, bC.deg, 5.6, 14.6, 1.1, 1.6), bPip);
+  { const [hx, hy] = toWorld(bC.x, bC.y, bC.deg, -0.9, -15.7); t.paint(P.circle(hx, hy, 1.0), hex('#9fe0e4')); }
+
+  // ---- 前牌（右侧，顺时针歪，米白红） ----
+  const fC = { x: 41.0, y: 50.0, hw: 11.25, hh: 21.5, deg: 10 };
+  const fBase = hex('#fbf6e6'), fFrame = hex('#d2453d'), fPip = hex('#d2453d');
+  t.paint(P.poly(cardPts(fC.x, fC.y, fC.hw + 1.0, fC.hh + 1.0, fC.deg, 2.8)), ink);
+  t.paint(P.poly(cardPts(fC.x, fC.y, fC.hw, fC.hh, fC.deg, 2.2)), fBase);
+  t.paint(P.poly(cardPts(fC.x, fC.y, fC.hw - 2.0, fC.hh - 2.0, fC.deg, 1.7)), fFrame);
+  t.paint(P.poly(cardPts(fC.x, fC.y, fC.hw - 3.6, fC.hh - 3.6, fC.deg, 1.1)), fBase);
+  t.paint(diamond(fC.x, fC.y, fC.deg, 0, -15.2, 3.8, 5.2), fPip);
+  t.paint(diamond(fC.x, fC.y, fC.deg, 0, 15.2, 3.8, 5.2), fPip);
+  t.paint(diamond(fC.x, fC.y, fC.deg, -6.0, -15.6, 1.2, 1.8), fPip);
+  t.paint(diamond(fC.x, fC.y, fC.deg, 6.0, 15.6, 1.2, 1.8), fPip);
+  { const [hx, hy] = toWorld(fC.x, fC.y, fC.deg, -0.9, -16.3); t.paint(P.circle(hx, hy, 1.0), hex('#f4a79e')); }
+
+  // ---- 金色 ∞ 双纽线（横贯两张牌） ----
+  const infRaw = [];
+  for (let i = 0; i <= 48; i++) {
+    const th = (i / 48) * Math.PI * 2, s = Math.sin(th), den = 1 + s * s;
+    infRaw.push([35.5 + 16.5 * Math.cos(th) / den, 52.5 + 16.5 * s * Math.cos(th) / den]);
+  }
+  t.paint(P.spine(infRaw.map(([x, y]) => [x, y, 2.4])), ink);
+  t.paint(P.spine(infRaw.map(([x, y]) => [x, y, 1.6])), hex('#ffd65a'));
+  t.paint(P.spine(infRaw.map(([x, y]) => [x - 0.45, y - 0.75, 0.6])), hex('#fff3b0'));
+
+  t.spark(15.0, 70.0, 2, hex('#ffffff'));
+  t.spark(54.0, 66.0, 2, hex('#ffffff'));
+  t.spark(48.0, 16.0, 1.6, hex('#ffe58a'));
+  t.spark(16.5, 16.0, 1.4, hex('#ffffff'));
+  t.flush();
+});
+
 // 局部小补丁：给 art 层画圆角矩形描边
 function _rrLineArt(t, x0, y0, x1, y1, r, w, col) {
   t.paint(P.and(P.rr(x0, y0, x1, y1, r), P.not(P.rr(x0 + w, y0 + w, x1 - w, y1 - w, Math.max(0.5, r - w * 0.4)))), col);
@@ -2002,7 +2126,7 @@ const NAMES = [
   '伶人', '亡灵大麦克', '蕉神小丑', '跳棋', '数字小丑', '股神小丑', '挖矿小丑', '超频小丑', '钻石手',
   '中本聪', '基金经理', '满仓小丑', '空仓王', '波段小丑', '空投小丑', '带货主播', '黄牛小丑', '野生香蕉',
   '变脸小丑', '细菌', '多指', '老虎机',
-  '艺术小丑', '卧龙凤雏', '衔尾蛇', '恶灵小丑', '魔盒', '帕玛森干酪', '保险合同',
+  '艺术小丑', '卧龙凤雏', '衔尾蛇', '恶灵小丑', '魔盒', '帕玛森干酪', '保险合同', '沙漏', '二律背反',
 ];
 
 for (let i = 0; i < ART.length; i++) {

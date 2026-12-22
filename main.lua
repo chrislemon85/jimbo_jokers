@@ -2097,6 +2097,262 @@ SMODS.Joker {
 }
 
 -- ============================================================
+-- 30. 沙漏（罕见）：结算到它时，交换当前的筹码与倍率
+--   交换本身不改乘积，只有排在它右侧的小丑会吃到交换后的数字
+--   （真正的交换逻辑在下方 Card:calculate_joker 包装里）
+-- ============================================================
+SMODS.Joker {
+    key = 'hourglass',
+    config = {},
+    loc_txt = {
+        name = '沙漏',
+        text = {
+            '结算到这张牌时，交换当前',
+            '{C:chips}筹码{}与{C:mult}倍率{}的数字',
+            '排在右侧的小丑按交换后的数字继续结算',
+        },
+    },
+    atlas = 'jk_atlas',
+    pos = { x = 9, y = 2 },
+    rarity = 2,
+    cost = 5,
+    blueprint_compat = false,
+    eternal_compat = true,
+    discovered = true,
+    unlocked = true,
+    calculate = function(self, card, context)
+        if context.joker_main and not context.blueprint then
+            return { message = '筹码与倍率互换', colour = G.C.PURPLE }
+        end
+    end,
+}
+
+-- ============================================================
+-- 31. 二律背反（罕见）：计分的打出牌同时视为在手牌中
+--   · 计分时：钢铁等牌的 h_mult/h_x_mult、手牌类小丑（男爵/射月/保留停车…）、
+--     红封 / 哑剧的手牌侧重触发都按在手牌中结算
+--   · 回合结束时：本回合计过分的打出牌同样结算黄金牌 / 蓝封 / 红封 / 哑剧
+--   （记录只放内存，不写进 G.GAME，避免存档序列化卡牌引用）
+-- ============================================================
+local duality_played = {}
+
+local function duality_reset()
+    for i = #duality_played, 1, -1 do duality_played[i] = nil end
+end
+
+local function duality_remember(c)
+    if not c then return end
+    for i = 1, #duality_played do
+        if duality_played[i] == c then return end
+    end
+    duality_played[#duality_played + 1] = c
+end
+
+-- 计分阶段：把一张计分打出牌按"在手牌中"跑一遍，汇总成出牌区循环认识的数值
+local function duality_hand_effects(card, ctx)
+    local oc = ctx.other_card
+    if not (oc and oc.ability) then return end
+    duality_remember(oc)
+
+    local hctx = {
+        cardarea = G.hand,
+        other_card = oc,
+        individual = true,
+        full_hand = ctx.full_hand,
+        scoring_hand = ctx.scoring_hand,
+        scoring_name = ctx.scoring_name,
+        poker_hands = ctx.poker_hands,
+    }
+    -- 内层是"牌在手牌里"的结算，不该被衔尾蛇再翻 3 倍（二律背反自己的返回由外层翻）
+    local st = jk_state()
+    local saved_ouro = st and st.ouro_hand or nil
+    if saved_ouro then st.ouro_hand = nil end
+
+    local ok, own = pcall(eval_card, oc, {
+        cardarea = G.hand,
+        full_hand = ctx.full_hand,
+        scoring_hand = ctx.scoring_hand,
+        scoring_name = ctx.scoring_name,
+        poker_hands = ctx.poker_hands,
+    })
+    local effects = { (ok and own) or {} }
+    local jokers = (G.jokers and G.jokers.cards) or {}
+    for k = 1, #jokers do
+        local j = jokers[k]
+        if j ~= card then
+            local okj, eval = pcall(function() return j:calculate_joker(hctx) end)
+            if okj and eval then effects[#effects + 1] = eval end
+        end
+    end
+
+    local reps, add_mult, x_prod, dollars = 1, 0, 1, 0
+    -- 原版手牌循环：这张牌没有任何手牌效果时，哑剧 / 红封不重触发
+    if next(effects[1]) or #effects > 1 then
+        local okseal, seal_ev = pcall(eval_card, oc, {
+            repetition_only = true, repetition = true, cardarea = G.hand,
+            full_hand = ctx.full_hand, scoring_hand = ctx.scoring_hand,
+            scoring_name = ctx.scoring_name, poker_hands = ctx.poker_hands,
+        })
+        if okseal and seal_ev and seal_ev.seals and (seal_ev.seals.repetitions or 0) > 0 then
+            reps = reps + seal_ev.seals.repetitions
+        end
+        for k = 1, #jokers do
+            local j = jokers[k]
+            if j ~= card then
+                local okr, ev = pcall(eval_card, j, {
+                    cardarea = G.hand, other_card = oc, repetition = true,
+                    card_effects = effects,
+                    full_hand = ctx.full_hand, scoring_hand = ctx.scoring_hand,
+                    scoring_name = ctx.scoring_name, poker_hands = ctx.poker_hands,
+                })
+                if okr and ev and ev.jokers and (ev.jokers.repetitions or 0) > 0 then
+                    reps = reps + ev.jokers.repetitions
+                end
+            end
+        end
+        for ii = 1, #effects do
+            local e = effects[ii]
+            if type(e) == 'table' then
+                if type(e.h_mult) == 'number' then add_mult = add_mult + e.h_mult end
+                if type(e.x_mult) == 'number' then x_prod = x_prod * e.x_mult end
+                if type(e.dollars) == 'number' then dollars = dollars + e.dollars end
+                if type(e.p_dollars) == 'number' then dollars = dollars + e.p_dollars end
+            end
+        end
+    end
+
+    if saved_ouro and st then st.ouro_hand = saved_ouro end
+
+    if add_mult == 0 and x_prod <= 1 and dollars == 0 then return end
+    -- 按原版"每轮先加 h_mult 再乘 x_mult"的顺序折算 reps 轮（单一效果表同一轮里先加后乘）
+    if reps > 1 then
+        if add_mult > 0 and x_prod > 1 then
+            local inv, s, t = 1 / x_prod, 0, 1
+            for _ = 1, reps do
+                s = s + t
+                t = t * inv
+            end
+            add_mult = add_mult * s
+        else
+            add_mult = add_mult * reps
+        end
+        if x_prod > 1 then x_prod = x_prod ^ reps end
+        dollars = dollars * reps
+    end
+
+    local ret = { card = card }
+    if add_mult > 0 then ret.mult = add_mult end
+    if x_prod > 1 then ret.x_mult = x_prod end
+    if dollars > 0 then ret.dollars = dollars end
+    return ret
+end
+
+-- 回合结束：本回合计过分的打出牌按原版手牌结算流程补算一遍
+local function duality_settle_end_of_round(card)
+    if #duality_played == 0 then return end
+    local deck, hand = {}, {}
+    if G.playing_cards then
+        for _, c in ipairs(G.playing_cards) do deck[c] = true end
+    end
+    if G.hand and G.hand.cards then
+        for _, c in ipairs(G.hand.cards) do hand[c] = true end
+    end
+    local jokers = (G.jokers and G.jokers.cards) or {}
+    local earned = 0
+    for i = 1, #duality_played do
+        local c = duality_played[i]
+        if c and deck[c] and not hand[c] and c.ability
+            and type(c.get_end_of_round_effect) == 'function' then
+            local reps, ri = 1, 1
+            while ri <= reps do
+                local ok, own = pcall(c.get_end_of_round_effect, c)
+                local effects = { (ok and own) or {} }
+                for k = 1, #jokers do
+                    local j = jokers[k]
+                    if j ~= card then
+                        local okj, eval = pcall(function()
+                            return j:calculate_joker({ cardarea = G.hand, other_card = c, individual = true, end_of_round = true })
+                        end)
+                        if okj and eval then effects[#effects + 1] = eval end
+                    end
+                end
+                if ri == 1 and (next(effects[1]) or #effects > 1) then
+                    -- 红封（手牌侧）
+                    local okseal, seal_ev = pcall(eval_card, c, {
+                        end_of_round = true, cardarea = G.hand, repetition = true, repetition_only = true,
+                    })
+                    if okseal and seal_ev and seal_ev.seals and (seal_ev.seals.repetitions or 0) > 0 then
+                        reps = reps + seal_ev.seals.repetitions
+                    end
+                    -- 哑剧等（手牌侧重触发）
+                    for k = 1, #jokers do
+                        local j = jokers[k]
+                        if j ~= card then
+                            local okr, ev = pcall(eval_card, j, {
+                                cardarea = G.hand, other_card = c, repetition = true,
+                                end_of_round = true, card_effects = effects,
+                            })
+                            if okr and ev and ev.jokers and (ev.jokers.repetitions or 0) > 0 then
+                                reps = reps + ev.jokers.repetitions
+                            end
+                        end
+                    end
+                end
+                for ii = 1, #effects do
+                    local e = effects[ii]
+                    if type(e) == 'table' and type(e.h_dollars) == 'number' and e.h_dollars > 0 then
+                        earned = earned + e.h_dollars
+                    end
+                end
+                ri = ri + 1
+            end
+        end
+    end
+    if earned > 0 then
+        pcall(ease_dollars, earned)
+        pcall(card_eval_status_text, card, 'dollars', earned)
+        pcall(function() card:juice_up(0.3, 0.2) end)
+        print('[jimbo_jokers] 二律背反回合结束补算：+$' .. tostring(earned))
+    end
+end
+
+SMODS.Joker {
+    key = 'duality',
+    config = {},
+    loc_txt = {
+        name = '二律背反',
+        text = {
+            '计分的打出牌同时视为{C:attention}在手牌中{}',
+            '（钢铁、男爵、射月等手牌效果对它生效）',
+            '哑剧 / 红封按手牌侧再重触发',
+            '回合结束时，打出的黄金牌、蓝封同样生效',
+        },
+    },
+    atlas = 'jk_atlas',
+    pos = { x = 0, y = 3 },
+    rarity = 2,
+    cost = 5,
+    blueprint_compat = false,
+    eternal_compat = true,
+    discovered = true,
+    unlocked = true,
+    calculate = function(self, card, context)
+        if context.setting_blind and not context.blueprint then
+            duality_reset()
+            return
+        end
+        if context.individual and context.cardarea == G.play and context.other_card and not context.blueprint then
+            return duality_hand_effects(card, context)
+        end
+        if context.end_of_round and not context.game_over and not context.individual and not context.repetition and not context.blueprint then
+            duality_settle_end_of_round(card)
+            duality_reset()
+            return
+        end
+    end,
+}
+
+-- ============================================================
 -- 新小丑全局钩子
 -- ============================================================
 -- 衔尾蛇：把本次出牌所有小丑的 joker_main 数值效果合并成 3 倍（避免递归重跑触发）
@@ -2142,6 +2398,27 @@ if type(Card.calculate_joker) == 'function' then
             local st = G and G.GAME and G.GAME.jimbo_jk
             if st and st.ouro_hand and type(ret) == 'table' then
                 ret = triple_joker_effect(ret)
+            end
+        end
+        return ret, post
+    end
+end
+
+-- 沙漏：原版 joker_main 循环只认 mult_mod / chip_mod / Xmult_mod，交换不了筹码和倍率；
+-- 这里在它自己的 joker_main 结算位置直接交换全局 mult / hand_chips 并刷新显示（右侧小丑接着算）
+if type(Card.calculate_joker) == 'function' then
+    local prev_calculate_joker3 = Card.calculate_joker
+    function Card:calculate_joker(context, ...)
+        local ret, post = prev_calculate_joker3(self, context, ...)
+        if context and context.joker_main and not context.blueprint and ret
+            and self.ability and self.config and self.config.center
+            and self.config.center.key == K('hourglass')
+            and type(mult) == 'number' and type(hand_chips) == 'number' then
+            local old_mult = mult
+            mult = mod_mult(hand_chips)
+            hand_chips = mod_chips(old_mult)
+            if type(update_hand_text) == 'function' then
+                update_hand_text({ delay = 0 }, { chips = hand_chips, mult = mult })
             end
         end
         return ret, post
@@ -2274,4 +2551,4 @@ if type(new_round) == 'function' then
     end
 end
 
-print('[jimbo_jokers] loaded (小丑镇 · 新小丑合集 v1.4.0) — 29 张')
+print('[jimbo_jokers] loaded (小丑镇 · 新小丑合集 v1.5.0) — 31 张')
