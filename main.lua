@@ -425,7 +425,7 @@ SMODS.Joker {
                 end
             end
         end
-        if context.end_of_round and not context.individual and not context.blueprint then
+        if context.end_of_round and not context.individual and not context.repetition and not context.blueprint then
             local gain = card.ability.extra.gain
             local n = 0
             for _, j in ipairs(G.jokers.cards) do
@@ -576,7 +576,7 @@ SMODS.Joker {
                 }
             end
         end
-        if context.end_of_round and not context.individual and not context.blueprint then
+        if context.end_of_round and not context.individual and not context.repetition and not context.blueprint then
             local s = stocks_state()
             if s and s.hold and s.m then
                 local ups, downs = 0, 0
@@ -704,7 +704,7 @@ SMODS.Joker {
                 }
             end
         end
-        if context.end_of_round and not context.individual and not context.blueprint then
+        if context.end_of_round and not context.individual and not context.repetition and not context.blueprint then
             local s = btc_state()
             local has = s and (s.btc or 0) > 1e-8
             if has then
@@ -763,7 +763,7 @@ SMODS.Joker {
     discovered = true,
     unlocked = true,
     calculate = function(self, card, context)
-        if context.end_of_round and not context.individual and not context.blueprint then
+        if context.end_of_round and not context.individual and not context.repetition and not context.blueprint then
             local n = held_count()
             if n > 0 then
                 local amt = n * card.ability.extra.dollars
@@ -1241,13 +1241,14 @@ SMODS.Joker {
                 chip_mod = chips,
             }
         end
-        if context.end_of_round and not context.individual and not context.blueprint and not context.game_over then
+        if context.end_of_round and not context.individual and not context.repetition and not context.blueprint and not context.game_over then
             local center = card.config and card.config.center
             if not (center and center.key == K('wild_banana')) then return end
             local ex = card.ability and card.ability.extra
             if not ex or card.ability.jk_ripening then return end
             local left = (tonumber(ex.left) or WILD_BANANA_RIPE) - 1
             ex.left = left
+            print('[jimbo_jokers] 野生香蕉熟成倒计时 → ' .. tostring(left))
             if left > 0 then
                 return { message = '熟成倒计时 ' .. left, colour = G.C.GREEN }
             end
@@ -1624,7 +1625,7 @@ SMODS.Joker {
         if not from_debuff then pcall(art_apply_state, card) end
     end,
     calculate = function(self, card, context)
-        if context.end_of_round and not context.individual and not context.blueprint
+        if context.end_of_round and not context.individual and not context.repetition and not context.blueprint
             and not context.game_over and G.GAME and G.GAME.blind and G.GAME.blind.boss then
             local pick = art_pick_edition()
             if card.ability then
