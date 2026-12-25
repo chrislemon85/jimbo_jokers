@@ -2171,6 +2171,9 @@ local function duality_hand_effects(card, ctx)
 
     local ok, own = pcall(eval_card, oc, {
         cardarea = G.hand,
+        -- 手牌侧计分标记：原版手牌计分循环（SMODS.score_card）会在 eval_card 前把 main_scoring 置 true，
+        -- 钢铁等「在手牌中生效」的牌面效果（ability.h_x_mult 等）只有带这个标记才会被算出来
+        main_scoring = true,
         full_hand = ctx.full_hand,
         scoring_hand = ctx.scoring_hand,
         scoring_name = ctx.scoring_name,
@@ -2211,13 +2214,26 @@ local function duality_hand_effects(card, ctx)
                 end
             end
         end
+        -- eval_card 的结果是嵌套的（playing_card / enhancement / edition / seals），小丑 eval 则是平铺的，
+        -- 两边都要读；同一张表里加了 mult 又乘 x_mult 的按同一轮累计
         for ii = 1, #effects do
             local e = effects[ii]
             if type(e) == 'table' then
-                if type(e.h_mult) == 'number' then add_mult = add_mult + e.h_mult end
-                if type(e.x_mult) == 'number' then x_prod = x_prod * e.x_mult end
-                if type(e.dollars) == 'number' then dollars = dollars + e.dollars end
-                if type(e.p_dollars) == 'number' then dollars = dollars + e.p_dollars end
+                local tabs = { e, e.playing_card, e.enhancement, e.edition, e.seals, e.jokers, e.individual }
+                for ti = 1, #tabs do
+                    local t = tabs[ti]
+                    if type(t) == 'table' then
+                        if type(t.h_mult) == 'number' then add_mult = add_mult + t.h_mult end
+                        if type(t.mult) == 'number' then add_mult = add_mult + t.mult end
+                        if type(t.mult_mod) == 'number' then add_mult = add_mult + t.mult_mod end
+                        for _, k in ipairs({ 'x_mult', 'Xmult', 'xmult', 'x_mult_mod', 'Xmult_mod' }) do
+                            if type(t[k]) == 'number' then x_prod = x_prod * t[k] end
+                        end
+                        if type(t.dollars) == 'number' then dollars = dollars + t.dollars end
+                        if type(t.p_dollars) == 'number' then dollars = dollars + t.p_dollars end
+                        if type(t.h_dollars) == 'number' then dollars = dollars + t.h_dollars end
+                    end
+                end
             end
         end
     end
@@ -2552,4 +2568,4 @@ if type(new_round) == 'function' then
     end
 end
 
-print('[jimbo_jokers] loaded (小丑镇 · 新小丑合集 v1.5.0) — 31 张')
+print('[jimbo_jokers] loaded (小丑镇 · 新小丑合集 v1.5.2) — 31 张')
